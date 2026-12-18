@@ -1,63 +1,48 @@
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { initializeDatabase } from './lib/db.js';
+import { HttpError, readJsonBody, sendJson } from './lib/http.js';
+import { createTicket, listTickets } from './lib/tickets.js';
 
 const page = new URL('./index.html', import.meta.url);
-const db = await initializeDatabase();
 
-function json(res, status, data) {
-  res.writeHead(status, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify(data));
-}
-
-function formatTicket(row) {
-  return {
-    id: Number(row.id),
-    title: row.title,
-    room: row.room && String(row.room).trim() ? row.room : 'Room not provided',
-    status: row.status || (row.owner ? 'in_progress' : 'open'),
-    owner: row.owner ?? null,
-    resolution_note: row.resolution_note ?? null,
-    created_at: row.created_at ?? null,
-    resolved_at: row.resolved_at ?? null,
-  };
-}
-
-async function readBody(req) {
-  let body = '';
-  req.setEncoding('utf8');
-  for await (const chunk of req) {
-    body += chunk;
-    if (body.length > 8192) throw new Error('Body too large');
-  }
-  return JSON.parse(body);
-}
-
-const port = Number(process.env.PORT || 3030);
-const host = process.env.HOST || '127.0.0.1';
-
-createServer(async (req, res) => {
-  const path = new URL(req.url, 'http://localhost').pathname;
-  try {
-    if (req.method === 'GET' && path === '/') {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      return res.end(readFileSync(page));
-    }
-    if (req.method === 'GET' && (path === '/tickets' || path === '/api/tickets')) {
-      const rows = await db.queryAll('SELECT * FROM tickets ORDER BY id ASC');
-      return json(res, 200, rows.map(formatTicket));
-    }
-    if (req.method === 'POST' && (path === '/claim' || path === '/api/claim')) {
-      try {
-        await readBody(req);
-      } catch {
-        return json(res, 400, { error: 'Invalid request body' });
+export function createAppServer(db) {
+  return createServer(async (req, res) => {
+    const path = new URL(req.url, 'http://localhost').pathname;
+    try {
+      if (req.method === 'GET' && path === '/') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        return res.end(readFileSync(page));
       }
-      return json(res, 501, { error: 'Claim is not implemented yet' });
+      if (req.method === 'GET' && (path === '/tickets' || path === '/api/tickets')) {
+        const result = await listTickets(db);
+        return sendJson(res, result.status, result.body);
+      }
+      if (req.method === 'POST' && (path === '/tickets' || path === '/api/tickets')) {
+        const input = await readJsonBody(req);
+        const result = await createTicket(db, input);
+        return sendJson(res, result.status, result.body);
+      }
+      if (req.method === 'POST' && (path === '/claim' || path === '/api/claim')) {
+        await readJsonBody(req);
+        return sendJson(res, 501, { error: 'Claim is not implemented yet' });
+      }
+      return sendJson(res, 404, { error: 'Unknown route' });
+    } catch (error) {
+      if (error instanceof HttpError) {
+        return sendJson(res, error.status, { error: error.message });
+      }
+      console.error(error);
+      return sendJson(res, 500, { error: 'Server error' });
     }
-    return json(res, 404, { error: 'Unknown route' });
-  } catch (error) {
-    console.error(error);
-    return json(res, 500, { error: 'Server error' });
-  }
-}).listen(port, host, () => console.log(`Open http://${host}:${port}`));
+  });
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const db = await initializeDatabase();
+  const port = Number(process.env.PORT || 3030);
+  const host = process.env.HOST || '127.0.0.1';
+  createAppServer(db).listen(port, host, () => console.log(`Open http://${host}:${port}`));
+}
