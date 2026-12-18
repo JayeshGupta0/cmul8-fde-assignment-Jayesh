@@ -346,6 +346,27 @@ describe('Campus Help Desk API', () => {
 
     const deleteMissing = await requestJson(ctx.baseUrl, '/api/tickets', 'DELETE', { ticketId: 999 });
     assert.equal(deleteMissing.status, 404);
+
+    // Resolved tickets cannot be deleted
+    await requestJson(ctx.baseUrl, '/api/claim', 'POST', {
+      ticketId: second.data.ticket.id,
+      volunteer: 'Jayesh',
+    });
+    await requestJson(ctx.baseUrl, '/api/resolve', 'POST', {
+      ticketId: second.data.ticket.id,
+      volunteer: 'Jayesh',
+      resolutionNote: 'Replaced power cable.',
+    });
+    const deleteResolved = await requestJson(
+      ctx.baseUrl,
+      `/api/tickets?id=${second.data.ticket.id}`,
+      'DELETE',
+    );
+    assert.equal(deleteResolved.status, 409);
+    assert.equal(deleteResolved.data.error, 'Resolved tickets cannot be deleted.');
+
+    const listAfterResolvedDelete = await requestJson(ctx.baseUrl, '/api/tickets');
+    assert.ok(listAfterResolvedDelete.data.find((t) => t.id === second.data.ticket.id));
   });
 
   it('persists tickets across server restarts and works via Vercel serverless handlers', async () => {

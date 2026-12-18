@@ -580,9 +580,13 @@
       if (ticket.status === 'resolved') {
         manageResolutionField.classList.remove('hidden');
         manageResolutionInput.value = ticket.resolution_note || '';
+        deleteBtn.disabled = true;
+        deleteBtn.title = 'Resolved tickets cannot be deleted.';
       } else {
         manageResolutionField.classList.add('hidden');
         manageResolutionInput.value = '';
+        deleteBtn.disabled = false;
+        deleteBtn.title = '';
       }
     }
 
