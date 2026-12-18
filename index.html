@@ -644,10 +644,17 @@
       }
 
       manageSelect.disabled = false;
-      const stillExists = state.tickets.some((t) => t.id === state.selectedTicketId);
+      const stillExists = state.selectedTicketId !== null
+        && state.tickets.some((t) => t.id === state.selectedTicketId);
       if (!stillExists) {
-        state.selectedTicketId = state.tickets[0].id;
+        state.selectedTicketId = null;
       }
+
+      const placeholderOpt = document.createElement('option');
+      placeholderOpt.value = '';
+      placeholderOpt.textContent = '-- Select a ticket --';
+      placeholderOpt.selected = state.selectedTicketId === null;
+      manageSelect.append(placeholderOpt);
 
       for (const ticket of state.tickets) {
         const opt = document.createElement('option');
@@ -660,7 +667,9 @@
         manageSelect.append(opt);
       }
 
-      const selected = state.tickets.find((t) => t.id === state.selectedTicketId);
+      const selected = state.selectedTicketId !== null
+        ? state.tickets.find((t) => t.id === state.selectedTicketId)
+        : null;
       populateManageForm(selected);
     }
 
@@ -889,9 +898,11 @@
     });
 
     manageSelect.addEventListener('change', () => {
-      const nextId = Number(manageSelect.value);
+      const nextId = manageSelect.value ? Number(manageSelect.value) : null;
       state.selectedTicketId = Number.isFinite(nextId) ? nextId : null;
-      const selected = state.tickets.find((t) => t.id === state.selectedTicketId);
+      const selected = state.selectedTicketId !== null
+        ? state.tickets.find((t) => t.id === state.selectedTicketId)
+        : null;
       setMessage('', '', manageMessageEl);
       populateManageForm(selected);
     });
@@ -942,6 +953,7 @@
     });
 
     refreshBtn.addEventListener('click', () => {
+      state.selectedTicketId = null;
       loadTickets({ preserveMessage: false });
     });
 
