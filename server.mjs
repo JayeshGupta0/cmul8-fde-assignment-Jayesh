@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { initializeDatabase } from './lib/db.js';
 import { HttpError, readJsonBody, sendJson } from './lib/http.js';
-import { claimTicket, createTicket, listTickets } from './lib/tickets.js';
+import { claimTicket, createTicket, listTickets, resolveTicket } from './lib/tickets.js';
 
 const page = new URL('./index.html', import.meta.url);
 
@@ -28,6 +28,11 @@ export function createAppServer(db) {
       if (req.method === 'POST' && (path === '/claim' || path === '/api/claim')) {
         const input = await readJsonBody(req);
         const result = await claimTicket(db, input);
+        return sendJson(res, result.status, result.body);
+      }
+      if (req.method === 'POST' && (path === '/resolve' || path === '/api/resolve')) {
+        const input = await readJsonBody(req);
+        const result = await resolveTicket(db, input);
         return sendJson(res, result.status, result.body);
       }
       return sendJson(res, 404, { error: 'Unknown route' });
