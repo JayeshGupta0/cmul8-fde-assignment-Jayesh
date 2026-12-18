@@ -385,8 +385,8 @@
           <input id="ticket-room" name="room" type="text" maxlength="160" placeholder="Lab 3">
         </div>
         <div class="field full-width">
-          <label for="ticket-description">Description</label>
-          <textarea id="ticket-description" name="description" maxlength="500" placeholder="Simple details, e.g. Shows offline error on display even though power LED is on."></textarea>
+          <label for="ticket-description">Description (optional)</label>
+          <textarea id="ticket-description" name="description" maxlength="500" placeholder="Optional details, e.g. Shows offline error on display even though power LED is on."></textarea>
         </div>
         <div class="report-actions">
           <button id="create-btn" type="submit">Report problem</button>
@@ -420,8 +420,8 @@
           <input id="manage-room" type="text" maxlength="160" placeholder="Room">
         </div>
         <div class="field full-width">
-          <label for="manage-description">Description</label>
-          <textarea id="manage-description" maxlength="500" placeholder="Problem description"></textarea>
+          <label for="manage-description">Description (optional)</label>
+          <textarea id="manage-description" maxlength="500" placeholder="Optional problem description"></textarea>
         </div>
         <div id="manage-resolution-field" class="field full-width hidden">
           <label for="manage-resolution-note">Resolution note</label>
@@ -573,7 +573,9 @@
 
       manageTitleInput.value = ticket.title;
       manageRoomInput.value = ticket.room;
-      manageDescriptionInput.value = ticket.description || '';
+      manageDescriptionInput.value = ticket.description && ticket.description !== 'No description provided'
+        ? ticket.description
+        : '';
 
       if (ticket.status === 'resolved') {
         manageResolutionField.classList.remove('hidden');

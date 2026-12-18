@@ -166,14 +166,14 @@ describe('Campus Help Desk API', () => {
     assert.equal(afterReinit.data.length, 4);
   });
 
-  it('requires title, room, and description and tags 2nd+ duplicates with same title and room', async () => {
+  it('requires title and room, allows optional description, and tags 2nd+ duplicates with same title and room', async () => {
     const emptyTitle = await requestJson(ctx.baseUrl, '/api/tickets', 'POST', {
       title: '   ',
       room: 'Lab 3',
       description: 'Paper jam',
     });
     assert.equal(emptyTitle.status, 400);
-    assert.equal(emptyTitle.data.error, 'Title, room, and description are required.');
+    assert.equal(emptyTitle.data.error, 'Title and room are required.');
 
     const emptyRoom = await requestJson(ctx.baseUrl, '/api/tickets', 'POST', {
       title: 'Printer offline',
@@ -181,36 +181,27 @@ describe('Campus Help Desk API', () => {
       description: 'Paper jam',
     });
     assert.equal(emptyRoom.status, 400);
-    assert.equal(emptyRoom.data.error, 'Title, room, and description are required.');
-
-    const emptyDesc = await requestJson(ctx.baseUrl, '/api/tickets', 'POST', {
-      title: 'Printer offline',
-      room: 'Lab 3',
-      description: '   ',
-    });
-    assert.equal(emptyDesc.status, 400);
-    assert.equal(emptyDesc.data.error, 'Title, room, and description are required.');
+    assert.equal(emptyRoom.data.error, 'Title and room are required.');
 
     const badJson = await requestJson(ctx.baseUrl, '/api/tickets', 'POST', '{bad json');
     assert.equal(badJson.status, 400);
 
-    // 1st ticket in Lab 3
+    // 1st ticket in Lab 3 (with description)
     const first = await requestJson(ctx.baseUrl, '/api/tickets', 'POST', {
       title: '  Printer offline  ',
       room: '  Lab 3  ',
       description: '  Shows error code E3 on screen.  ',
     });
-    // Same title in a DIFFERENT room is NOT a duplicate
+    // Same title in a DIFFERENT room is NOT a duplicate; optional description omitted
     const differentRoom = await requestJson(ctx.baseUrl, '/api/tickets', 'POST', {
       title: 'Printer offline',
       room: 'Room 104',
-      description: 'Not responding to print queue.',
     });
-    // 2nd ticket with SAME title and SAME room (case-insensitive) gets duplicate tag
+    // 2nd ticket with SAME title and SAME room (case-insensitive) gets duplicate tag; whitespace description defaults
     const secondSame = await requestJson(ctx.baseUrl, '/api/tickets', 'POST', {
       title: 'printer offline',
       room: 'lab 3',
-      description: 'Still offline when I tried printing.',
+      description: '   ',
     });
     // 3rd ticket with SAME title and SAME room also gets duplicate tag pointing to 1st
     const thirdSame = await requestJson(ctx.baseUrl, '/api/tickets', 'POST', {
@@ -228,10 +219,12 @@ describe('Campus Help Desk API', () => {
 
     assert.equal(differentRoom.status, 201);
     assert.equal(differentRoom.data.ticket.id, 6);
+    assert.equal(differentRoom.data.ticket.description, 'No description provided');
     assert.equal(differentRoom.data.ticket.duplicate_of, null);
 
     assert.equal(secondSame.status, 201);
     assert.equal(secondSame.data.ticket.id, 7);
+    assert.equal(secondSame.data.ticket.description, 'No description provided');
     assert.equal(secondSame.data.ticket.duplicate_of, 5);
 
     assert.equal(thirdSame.status, 201);
@@ -312,14 +305,15 @@ describe('Campus Help Desk API', () => {
     assert.equal(first.data.ticket.duplicate_of, null);
     assert.equal(second.data.ticket.duplicate_of, first.data.ticket.id);
 
-    // Reject blank description on update
+    // Reject blank room on update
     const invalidUpdate = await requestJson(ctx.baseUrl, '/api/tickets', 'PATCH', {
       ticketId: second.data.ticket.id,
       title: 'Monitor dark',
-      room: 'Lab 5',
-      description: '   ',
+      room: '   ',
+      description: 'Updated note',
     });
     assert.equal(invalidUpdate.status, 400);
+    assert.equal(invalidUpdate.data.error, 'Title and room are required.');
 
     // Updating second ticket to a different room removes its duplicate tag
     const movedRoom = await requestJson(ctx.baseUrl, '/api/tickets', 'PATCH', {
