@@ -17,7 +17,6 @@ export default async function handler(req, res) {
     GET: () => listTickets(db),
     POST: async () => createTicket(db, await readJsonBody(req)),
     PATCH: async () => updateTicket(db, await readJsonBody(req)),
-    PUT: async () => updateTicket(db, await readJsonBody(req)),
     DELETE: async () => deleteTicket(db, await getDeleteInput(req)),
   });
 }

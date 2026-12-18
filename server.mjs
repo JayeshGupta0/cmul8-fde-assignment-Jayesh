@@ -30,7 +30,6 @@ export function createAppServer(db) {
         GET: () => listTickets(db),
         POST: async () => createTicket(db, await readJsonBody(req)),
         PATCH: async () => updateTicket(db, await readJsonBody(req)),
-        PUT: async () => updateTicket(db, await readJsonBody(req)),
         DELETE: async () => {
           const queryId = url.searchParams.get('id');
           const input = queryId ? { ticketId: queryId } : await readJsonBody(req);

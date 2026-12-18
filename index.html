@@ -59,13 +59,16 @@
 
     h1 {
       margin: 0 0 4px;
-      font-size: 1.85rem;
+      font-size: 2rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
       line-height: 1.2;
     }
 
     h2.section-title {
       margin: 0 0 4px;
-      font-size: 1.2rem;
+      font-size: 1.25rem;
+      font-weight: 800;
     }
 
     .subtitle {
@@ -81,11 +84,11 @@
 
     .card {
       background: var(--surface);
-      border: 1px solid var(--border);
+      border: 1.5px solid #c5d3e0;
       border-radius: 12px;
-      padding: 18px;
+      padding: 20px;
       margin-bottom: 16px;
-      box-shadow: 0 1px 2px rgba(22, 43, 61, 0.04);
+      box-shadow: 0 2px 6px rgba(22, 43, 61, 0.05);
     }
 
     .report-form {
@@ -130,8 +133,8 @@
     }
 
     label {
-      font-size: 0.9rem;
-      font-weight: 600;
+      font-size: 0.92rem;
+      font-weight: 700;
       color: var(--text);
     }
 
@@ -162,7 +165,7 @@
 
     button {
       font: inherit;
-      font-weight: 600;
+      font-weight: 700;
       padding: 9px 16px;
       border-radius: 8px;
       border: 1px solid transparent;
@@ -255,11 +258,24 @@
 
     .ticket-card {
       background: var(--surface);
-      border: 1px solid var(--border);
+      border: 1.5px solid #c5d3e0;
+      border-left: 5px solid var(--border);
       border-radius: 12px;
-      padding: 18px;
-      margin-bottom: 12px;
-      box-shadow: 0 1px 2px rgba(22, 43, 61, 0.04);
+      padding: 18px 20px;
+      margin-bottom: 14px;
+      box-shadow: 0 2px 6px rgba(22, 43, 61, 0.05);
+    }
+
+    .ticket-card.status-open {
+      border-left-color: var(--open-text);
+    }
+
+    .ticket-card.status-in_progress {
+      border-left-color: var(--progress-text);
+    }
+
+    .ticket-card.status-resolved {
+      border-left-color: var(--resolved-text);
     }
 
     .ticket-head {
@@ -268,13 +284,17 @@
       justify-content: space-between;
       align-items: center;
       gap: 8px;
-      margin-bottom: 8px;
+      padding-bottom: 10px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid #e7edf2;
     }
 
     .ticket-title {
       margin: 0;
-      font-size: 1.12rem;
-      font-weight: 700;
+      font-size: 1.22rem;
+      font-weight: 800;
+      color: #0e2235;
+      letter-spacing: -0.01em;
     }
 
     .badge-group {
@@ -325,7 +345,22 @@
 
     .meta-label {
       color: var(--muted);
+      font-weight: 700;
+    }
+
+    .meta-value-bold {
+      font-weight: 700;
+      color: #0e2235;
+    }
+
+    .owner-name {
+      font-weight: 800;
+      color: #0e2235;
+    }
+
+    .owner-unclaimed {
       font-weight: 600;
+      color: var(--muted);
     }
 
     .action-form {
@@ -453,7 +488,6 @@
       tickets: [],
       activeFilter: 'all',
       selectedTicketId: null,
-      loading: false,
     };
 
     const messageEl = document.querySelector('#message');
@@ -517,12 +551,17 @@
       }
     }
 
-    function createMetaLine(label, value) {
+    function createMetaLine(label, value, valueClass = '') {
       const p = document.createElement('p');
       const strong = document.createElement('span');
       strong.className = 'meta-label';
       strong.textContent = label + ': ';
-      p.append(strong, document.createTextNode(value));
+      const valueEl = document.createElement('span');
+      if (valueClass) {
+        valueEl.className = valueClass;
+      }
+      valueEl.textContent = value;
+      p.append(strong, valueEl);
       return p;
     }
 
@@ -734,7 +773,7 @@
 
       for (const ticket of visibleTickets) {
         const card = document.createElement('article');
-        card.className = 'ticket-card';
+        card.className = `ticket-card status-${ticket.status}`;
 
         const head = document.createElement('div');
         head.className = 'ticket-head';
@@ -775,14 +814,18 @@
         const meta = document.createElement('div');
         meta.className = 'ticket-meta';
         meta.append(
-          createMetaLine('Room', ticket.room || 'Room not provided'),
+          createMetaLine('Room', ticket.room || 'Room not provided', 'meta-value-bold'),
           createMetaLine('Description', ticket.description || 'No description provided'),
-          createMetaLine('Status', STATUS_LABELS[ticket.status] || ticket.status),
-          createMetaLine('Owner', ticket.owner || 'Unclaimed'),
+          createMetaLine('Status', STATUS_LABELS[ticket.status] || ticket.status, 'meta-value-bold'),
+          createMetaLine(
+            'Owner',
+            ticket.owner || 'Unclaimed',
+            ticket.owner ? 'owner-name' : 'owner-unclaimed',
+          ),
         );
 
         if (ticket.status === 'resolved' && ticket.resolution_note) {
-          meta.append(createMetaLine('Resolution', ticket.resolution_note));
+          meta.append(createMetaLine('Resolution', ticket.resolution_note, 'meta-value-bold'));
         }
 
         card.append(head, meta);
@@ -797,7 +840,6 @@
     }
 
     async function loadTickets({ preserveMessage = false } = {}) {
-      state.loading = true;
       refreshBtn.disabled = true;
       try {
         const response = await fetch('/api/tickets', { cache: 'no-store' });
@@ -815,7 +857,6 @@
       } catch {
         setMessage('Unable to connect to the help desk. Please try again.', 'error', messageEl);
       } finally {
-        state.loading = false;
         refreshBtn.disabled = false;
       }
     }
