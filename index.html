@@ -44,7 +44,7 @@
     }
 
     main {
-      max-width: 780px;
+      max-width: 1080px;
       margin: 0 auto;
     }
 
@@ -232,11 +232,36 @@
       color: var(--success-text);
     }
 
+    .queue-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
     .filters {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
-      margin-bottom: 16px;
+    }
+
+    .search-box {
+      flex: 1 1 240px;
+      max-width: 320px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
     }
 
     .filter-btn {
@@ -256,14 +281,23 @@
       border-color: var(--accent);
     }
 
+    .tickets-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+      align-items: stretch;
+    }
+
     .ticket-card {
       background: var(--surface);
       border: 1.5px solid #c5d3e0;
       border-left: 5px solid var(--border);
       border-radius: 12px;
       padding: 18px 20px;
-      margin-bottom: 14px;
       box-shadow: 0 2px 6px rgba(22, 43, 61, 0.05);
+      display: flex;
+      flex-direction: column;
     }
 
     .ticket-card.status-open {
@@ -333,10 +367,14 @@
     }
 
     .ticket-meta {
-      margin: 0;
+      margin: 0 0 14px;
       display: grid;
       gap: 4px;
       color: var(--text);
+    }
+
+    .ticket-meta:last-child {
+      margin-bottom: 0;
     }
 
     .ticket-meta p {
@@ -368,27 +406,38 @@
       flex-wrap: wrap;
       gap: 10px;
       align-items: end;
-      margin-top: 14px;
+      margin-top: auto;
       padding-top: 14px;
       border-top: 1px solid #e7edf2;
     }
 
     .action-form .field {
-      flex: 1 1 240px;
+      flex: 1 1 200px;
     }
 
     .empty-state {
+      grid-column: 1 / -1;
       text-align: center;
       color: var(--muted);
       padding: 28px 16px;
       background: var(--surface);
       border: 1px dashed var(--border);
       border-radius: 12px;
-      margin-bottom: 16px;
+      margin: 0;
     }
 
     .hidden {
       display: none;
+    }
+
+    @media (max-width: 760px) {
+      .tickets-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .search-box {
+        max-width: none;
+      }
     }
 
     @media (max-width: 640px) {
@@ -431,9 +480,15 @@
 
     <p id="message" class="status-banner" role="status" aria-live="polite"></p>
 
-    <nav id="filters" class="filters" aria-label="Queue status filters"></nav>
+    <div class="queue-controls">
+      <nav id="filters" class="filters" aria-label="Queue status filters"></nav>
+      <div class="search-box">
+        <label class="sr-only" for="search-title">Search tickets by title</label>
+        <input id="search-title" type="search" placeholder="Search by title..." autocomplete="off">
+      </div>
+    </div>
 
-    <section id="tickets" aria-label="Ticket queue"></section>
+    <section id="tickets" class="tickets-grid" aria-label="Ticket queue"></section>
 
     <section id="manage-section" class="card" aria-label="Update or delete a ticket">
       <h2 class="section-title">Update or delete a ticket</h2>
@@ -487,12 +542,14 @@
     const state = {
       tickets: [],
       activeFilter: 'all',
+      searchQuery: '',
       selectedTicketId: null,
     };
 
     const messageEl = document.querySelector('#message');
     const manageMessageEl = document.querySelector('#manage-message');
     const filtersEl = document.querySelector('#filters');
+    const searchInput = document.querySelector('#search-title');
     const ticketsEl = document.querySelector('#tickets');
     const createForm = document.querySelector('#create-form');
     const titleInput = document.querySelector('#ticket-title');
@@ -766,16 +823,23 @@
     function renderTickets() {
       ticketsEl.replaceChildren();
 
-      const visibleTickets = state.activeFilter === 'all'
-        ? state.tickets
-        : state.tickets.filter((t) => t.status === state.activeFilter);
+      const query = state.searchQuery.trim().toLowerCase();
+      const visibleTickets = state.tickets.filter((t) => {
+        const matchesStatus = state.activeFilter === 'all' || t.status === state.activeFilter;
+        const matchesTitle = !query || String(t.title || '').toLowerCase().includes(query);
+        return matchesStatus && matchesTitle;
+      });
 
       if (visibleTickets.length === 0) {
         const empty = document.createElement('p');
         empty.className = 'empty-state';
-        empty.textContent = state.activeFilter === 'all'
-          ? 'No tickets in the queue yet.'
-          : `No ${STATUS_LABELS[state.activeFilter].toLowerCase()} tickets in the queue.`;
+        if (query) {
+          empty.textContent = `No tickets matching "${state.searchQuery.trim()}".`;
+        } else {
+          empty.textContent = state.activeFilter === 'all'
+            ? 'No tickets in the queue yet.'
+            : `No ${STATUS_LABELS[state.activeFilter].toLowerCase()} tickets in the queue.`;
+        }
         ticketsEl.append(empty);
         return;
       }
@@ -952,8 +1016,15 @@
       }
     });
 
+    searchInput.addEventListener('input', () => {
+      state.searchQuery = searchInput.value;
+      renderTickets();
+    });
+
     refreshBtn.addEventListener('click', () => {
       state.selectedTicketId = null;
+      state.searchQuery = '';
+      searchInput.value = '';
       loadTickets({ preserveMessage: false });
     });
 
