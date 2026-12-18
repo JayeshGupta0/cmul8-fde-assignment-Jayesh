@@ -1,38 +1,608 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Campus help desk</title>
-<style>
-  body {font: 17px/1.5 system-ui; max-width: 680px; margin: 8vh auto; padding: 16px; color: #173045; background: #f6f8fb}
-  article {background: white; margin: 12px 0; border: 1px solid #ccd7df; border-radius: 10px; padding: 16px}
-  input, button {font: inherit; padding: 6px 12px; border: 1px solid #99acb9; border-radius: 6px}
-  button {background: #126757; color: white; cursor: pointer}
-  #message {color: #963824}
-</style>
-<main>
-  <h1>Campus help desk</h1>
-  <!-- TODO: Add a name field. -->
-  <p id="message" role="status"></p>
-  <section id="tickets"></section>
-</main>
-<script>
-  const list = document.querySelector('#tickets');
-  const message = document.querySelector('#message');
-
-  async function loadTickets() {
-    const response = await fetch('/tickets');
-    if (!response.ok) throw new Error('Could not load tickets');
-    const tickets = await response.json();
-    list.replaceChildren();
-    for (const ticket of tickets) {
-      const row = document.createElement('article');
-      row.textContent = '#' + ticket.id + ' · ' + ticket.title + ' — ' + (ticket.owner ?? 'Unclaimed');
-      // TODO: Add a claim action here.
-      list.append(row);
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Campus Help Desk</title>
+  <style>
+    :root {
+      --bg: #f4f7fa;
+      --surface: #ffffff;
+      --border: #d5dfe8;
+      --text: #162b3d;
+      --muted: #52677a;
+      --accent: #0f6858;
+      --accent-hover: #0b5145;
+      --accent-soft: #e6f4f1;
+      --open-bg: #eef4ff;
+      --open-text: #1d4ed8;
+      --progress-bg: #fff5e6;
+      --progress-text: #b45309;
+      --resolved-bg: #e7f6ee;
+      --resolved-text: #11663e;
+      --error-bg: #fdeeee;
+      --error-border: #e7b5b5;
+      --error-text: #8f2424;
+      --success-bg: #e9f7f0;
+      --success-border: #a7dec1;
+      --success-text: #0f5c37;
     }
-  }
 
-  loadTickets().catch(error => { message.textContent = error.message; });
-</script>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 28px 16px 56px;
+      font: 16px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--text);
+      background: var(--bg);
+    }
+
+    main {
+      max-width: 780px;
+      margin: 0 auto;
+    }
+
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      margin: 0 0 4px;
+      font-size: 1.85rem;
+      line-height: 1.2;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 2px rgba(22, 43, 61, 0.04);
+    }
+
+    .report-form {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr auto;
+      gap: 12px;
+      align-items: end;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    label {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    input {
+      width: 100%;
+      font: inherit;
+      padding: 9px 12px;
+      border: 1px solid #9eb1c0;
+      border-radius: 8px;
+      color: var(--text);
+      background: #fff;
+    }
+
+    input:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+      border-color: var(--accent);
+    }
+
+    button {
+      font: inherit;
+      font-weight: 600;
+      padding: 9px 16px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: var(--accent);
+      color: #fff;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    button:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    button.secondary {
+      background: #fff;
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    button.secondary:hover:not(:disabled) {
+      background: #f0f4f8;
+    }
+
+    #message {
+      margin: 0 0 16px;
+      padding: 11px 14px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-weight: 500;
+    }
+
+    #message:empty {
+      display: none;
+    }
+
+    #message.error {
+      background: var(--error-bg);
+      border-color: var(--error-border);
+      color: var(--error-text);
+    }
+
+    #message.success {
+      background: var(--success-bg);
+      border-color: var(--success-border);
+      color: var(--success-text);
+    }
+
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .filter-btn {
+      background: #fff;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+    }
+
+    .filter-btn:hover:not(:disabled) {
+      background: #edf2f7;
+    }
+
+    .filter-btn.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    .ticket-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 12px;
+      box-shadow: 0 1px 2px rgba(22, 43, 61, 0.04);
+    }
+
+    .ticket-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .ticket-title {
+      margin: 0;
+      font-size: 1.12rem;
+      font-weight: 700;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .badge-open {
+      background: var(--open-bg);
+      color: var(--open-text);
+    }
+
+    .badge-in_progress {
+      background: var(--progress-bg);
+      color: var(--progress-text);
+    }
+
+    .badge-resolved {
+      background: var(--resolved-bg);
+      color: var(--resolved-text);
+    }
+
+    .ticket-meta {
+      margin: 0;
+      display: grid;
+      gap: 3px;
+      color: var(--text);
+    }
+
+    .ticket-meta p {
+      margin: 0;
+    }
+
+    .meta-label {
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .action-form {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: end;
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid #e7edf2;
+    }
+
+    .action-form .field {
+      flex: 1 1 240px;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--muted);
+      padding: 28px 16px;
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+    }
+
+    @media (max-width: 640px) {
+      .report-form {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="header">
+      <div>
+        <h1>Campus Help Desk</h1>
+        <p class="subtitle">Track reported problems, active work, and completed fixes.</p>
+      </div>
+      <button id="refresh-btn" class="secondary" type="button">Refresh queue</button>
+    </header>
+
+    <section class="card" aria-label="Report a problem">
+      <form id="create-form" class="report-form" novalidate>
+        <div class="field">
+          <label for="ticket-title">Problem title</label>
+          <input id="ticket-title" name="title" type="text" maxlength="160" placeholder="Printer offline">
+        </div>
+        <div class="field">
+          <label for="ticket-room">Room</label>
+          <input id="ticket-room" name="room" type="text" maxlength="160" placeholder="Lab 3">
+        </div>
+        <button id="create-btn" type="submit">Report problem</button>
+      </form>
+    </section>
+
+    <p id="message" role="status" aria-live="polite"></p>
+
+    <nav id="filters" class="filters" aria-label="Queue status filters"></nav>
+
+    <section id="tickets" aria-label="Ticket queue"></section>
+  </main>
+
+  <script>
+    const STATUS_LABELS = {
+      open: 'Open',
+      in_progress: 'In progress',
+      resolved: 'Resolved',
+    };
+
+    const FILTERS = [
+      { key: 'all', label: 'All' },
+      { key: 'open', label: 'Open' },
+      { key: 'in_progress', label: 'In progress' },
+      { key: 'resolved', label: 'Resolved' },
+    ];
+
+    const state = {
+      tickets: [],
+      activeFilter: 'all',
+      message: '',
+      messageType: '',
+      loading: false,
+    };
+
+    const messageEl = document.querySelector('#message');
+    const filtersEl = document.querySelector('#filters');
+    const ticketsEl = document.querySelector('#tickets');
+    const createForm = document.querySelector('#create-form');
+    const titleInput = document.querySelector('#ticket-title');
+    const roomInput = document.querySelector('#ticket-room');
+    const createBtn = document.querySelector('#create-btn');
+    const refreshBtn = document.querySelector('#refresh-btn');
+
+    function setMessage(text, type = '') {
+      state.message = text;
+      state.messageType = type;
+      messageEl.textContent = text;
+      messageEl.className = type;
+    }
+
+    function computeCounts(tickets) {
+      const counts = {
+        all: tickets.length,
+        open: 0,
+        in_progress: 0,
+        resolved: 0,
+      };
+      for (const ticket of tickets) {
+        if (ticket.status === 'open') counts.open += 1;
+        else if (ticket.status === 'in_progress') counts.in_progress += 1;
+        else if (ticket.status === 'resolved') counts.resolved += 1;
+      }
+      return counts;
+    }
+
+    function renderFilters() {
+      const counts = computeCounts(state.tickets);
+      filtersEl.replaceChildren();
+
+      for (const filter of FILTERS) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'filter-btn' + (state.activeFilter === filter.key ? ' active' : '');
+        btn.setAttribute('aria-pressed', state.activeFilter === filter.key ? 'true' : 'false');
+        btn.textContent = `${filter.label} (${counts[filter.key]})`;
+        btn.addEventListener('click', () => {
+          state.activeFilter = filter.key;
+          renderFilters();
+          renderTickets();
+        });
+        filtersEl.append(btn);
+      }
+    }
+
+    function createMetaLine(label, value) {
+      const p = document.createElement('p');
+      const strong = document.createElement('span');
+      strong.className = 'meta-label';
+      strong.textContent = label + ': ';
+      p.append(strong, document.createTextNode(value));
+      return p;
+    }
+
+    async function postAction(url, payload, triggerBtn) {
+      triggerBtn.disabled = true;
+      try {
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          setMessage(data.error || 'Unable to connect to the help desk. Please try again.', 'error');
+          await loadTickets({ preserveMessage: true });
+          return null;
+        }
+        return data;
+      } catch {
+        setMessage('Unable to connect to the help desk. Please try again.', 'error');
+        return null;
+      } finally {
+        triggerBtn.disabled = false;
+      }
+    }
+
+    function buildActionForm(ticket) {
+      if (ticket.status === 'open') {
+        const form = document.createElement('form');
+        form.className = 'action-form';
+        form.noValidate = true;
+
+        const field = document.createElement('div');
+        field.className = 'field';
+        const inputId = `volunteer-${ticket.id}`;
+        const label = document.createElement('label');
+        label.htmlFor = inputId;
+        label.textContent = 'Volunteer name';
+
+        const input = document.createElement('input');
+        input.id = inputId;
+        input.type = 'text';
+        input.maxLength = 80;
+        input.placeholder = 'Enter your name';
+
+        const btn = document.createElement('button');
+        btn.type = 'submit';
+        btn.textContent = 'Claim ticket';
+
+        field.append(label, input);
+        form.append(field, btn);
+
+        form.addEventListener('submit', async (event) => {
+          event.preventDefault();
+          const data = await postAction(
+            '/api/claim',
+            { ticketId: ticket.id, volunteer: input.value },
+            btn,
+          );
+          if (data?.ticket) {
+            setMessage(`Ticket #${data.ticket.id} claimed by ${data.ticket.owner}.`, 'success');
+            await loadTickets({ preserveMessage: true });
+          }
+        });
+        return form;
+      }
+
+      if (ticket.status === 'in_progress') {
+        const form = document.createElement('form');
+        form.className = 'action-form';
+        form.noValidate = true;
+
+        const field = document.createElement('div');
+        field.className = 'field';
+        const inputId = `resolution-${ticket.id}`;
+        const label = document.createElement('label');
+        label.htmlFor = inputId;
+        label.textContent = 'Resolution note';
+
+        const input = document.createElement('input');
+        input.id = inputId;
+        input.type = 'text';
+        input.maxLength = 500;
+        input.placeholder = 'Describe how the issue was fixed';
+
+        const btn = document.createElement('button');
+        btn.type = 'submit';
+        btn.textContent = 'Resolve ticket';
+
+        field.append(label, input);
+        form.append(field, btn);
+
+        form.addEventListener('submit', async (event) => {
+          event.preventDefault();
+          const data = await postAction(
+            '/api/resolve',
+            {
+              ticketId: ticket.id,
+              volunteer: ticket.owner,
+              resolutionNote: input.value,
+            },
+            btn,
+          );
+          if (data?.ticket) {
+            setMessage(`Ticket #${data.ticket.id} marked as resolved.`, 'success');
+            await loadTickets({ preserveMessage: true });
+          }
+        });
+        return form;
+      }
+
+      return null;
+    }
+
+    function renderTickets() {
+      ticketsEl.replaceChildren();
+
+      const visibleTickets = state.activeFilter === 'all'
+        ? state.tickets
+        : state.tickets.filter((t) => t.status === state.activeFilter);
+
+      if (visibleTickets.length === 0) {
+        const empty = document.createElement('p');
+        empty.className = 'empty-state';
+        empty.textContent = state.activeFilter === 'all'
+          ? 'No tickets in the queue yet.'
+          : `No ${STATUS_LABELS[state.activeFilter].toLowerCase()} tickets in the queue.`;
+        ticketsEl.append(empty);
+        return;
+      }
+
+      for (const ticket of visibleTickets) {
+        const card = document.createElement('article');
+        card.className = 'ticket-card';
+
+        const head = document.createElement('div');
+        head.className = 'ticket-head';
+
+        const heading = document.createElement('h2');
+        heading.className = 'ticket-title';
+        heading.textContent = `#${ticket.id} ${ticket.title}`;
+
+        const badge = document.createElement('span');
+        badge.className = `badge badge-${ticket.status}`;
+        badge.textContent = STATUS_LABELS[ticket.status] || ticket.status;
+
+        head.append(heading, badge);
+
+        const meta = document.createElement('div');
+        meta.className = 'ticket-meta';
+        meta.append(
+          createMetaLine('Room', ticket.room || 'Room not provided'),
+          createMetaLine('Status', STATUS_LABELS[ticket.status] || ticket.status),
+          createMetaLine('Owner', ticket.owner || 'Unclaimed'),
+        );
+
+        if (ticket.status === 'resolved' && ticket.resolution_note) {
+          meta.append(createMetaLine('Resolution', ticket.resolution_note));
+        }
+
+        card.append(head, meta);
+
+        const actionForm = buildActionForm(ticket);
+        if (actionForm) {
+          card.append(actionForm);
+        }
+
+        ticketsEl.append(card);
+      }
+    }
+
+    async function loadTickets({ preserveMessage = false } = {}) {
+      state.loading = true;
+      refreshBtn.disabled = true;
+      try {
+        const response = await fetch('/api/tickets', { cache: 'no-store' });
+        if (!response.ok) {
+          throw new Error('Failed to load tickets');
+        }
+        state.tickets = await response.json();
+        if (!preserveMessage) {
+          setMessage('');
+        }
+        renderFilters();
+        renderTickets();
+      } catch {
+        setMessage('Unable to connect to the help desk. Please try again.', 'error');
+      } finally {
+        state.loading = false;
+        refreshBtn.disabled = false;
+      }
+    }
+
+    createForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const data = await postAction(
+        '/api/tickets',
+        { title: titleInput.value, room: roomInput.value },
+        createBtn,
+      );
+      if (data?.ticket) {
+        titleInput.value = '';
+        roomInput.value = '';
+        setMessage(`Reported ticket #${data.ticket.id}: ${data.ticket.title} (${data.ticket.room}).`, 'success');
+        await loadTickets({ preserveMessage: true });
+      }
+    });
+
+    refreshBtn.addEventListener('click', () => {
+      loadTickets({ preserveMessage: false });
+    });
+
+    loadTickets();
+  </script>
+</body>
 </html>
