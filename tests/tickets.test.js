@@ -25,7 +25,7 @@ async function startTestServer() {
   delete process.env.TURSO_DATABASE_URL;
   delete process.env.TURSO_AUTH_TOKEN;
 
-  const db = await initializeDatabase();
+  const db = await initializeDatabase({ seed: false });
   const server = createAppServer(db);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
@@ -116,7 +116,7 @@ describe('Campus Help Desk API', () => {
       title: 'Printer offline',
       room: 'Lab 1',
     });
-    await initializeDatabase();
+    await initializeDatabase({ seed: false });
     const afterReinit = await requestJson(ctx.baseUrl, '/api/tickets');
     assert.equal(afterReinit.data.length, 1);
   });
@@ -233,6 +233,7 @@ describe('Campus Help Desk API', () => {
 
     const resolveOpen = await requestJson(ctx.baseUrl, '/api/resolve', 'POST', {
       ticketId: openTicket.data.ticket.id,
+      volunteer: 'Mira',
       resolutionNote: 'Tried fixing it',
     });
     assert.equal(resolveOpen.status, 409);
@@ -245,6 +246,14 @@ describe('Campus Help Desk API', () => {
     });
     assert.equal(blankNote.status, 400);
     assert.equal(blankNote.data.error, 'A resolution note is required.');
+
+    const wrongVolunteer = await requestJson(ctx.baseUrl, '/api/resolve', 'POST', {
+      ticketId: inProgressTicket.data.ticket.id,
+      volunteer: 'Aarav',
+      resolutionNote: 'Replaced projector HDMI cable.',
+    });
+    assert.equal(wrongVolunteer.status, 409);
+    assert.equal(wrongVolunteer.data.error, 'Only the assigned volunteer can resolve this ticket.');
 
     const resolved = await requestJson(ctx.baseUrl, '/api/resolve', 'POST', {
       ticketId: inProgressTicket.data.ticket.id,
