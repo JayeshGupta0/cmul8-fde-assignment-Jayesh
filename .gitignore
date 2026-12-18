@@ -1,0 +1,10 @@
+*.sqlite*
+*.db*
+.env*
+node_modules/
+.DS_Store
+*.mp4
+*.mov
+*.webm
+
+.vercel/
