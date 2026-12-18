@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { initializeDatabase } from './lib/db.js';
 import { HttpError, readJsonBody, sendJson } from './lib/http.js';
-import { createTicket, listTickets } from './lib/tickets.js';
+import { claimTicket, createTicket, listTickets } from './lib/tickets.js';
 
 const page = new URL('./index.html', import.meta.url);
 
@@ -26,8 +26,9 @@ export function createAppServer(db) {
         return sendJson(res, result.status, result.body);
       }
       if (req.method === 'POST' && (path === '/claim' || path === '/api/claim')) {
-        await readJsonBody(req);
-        return sendJson(res, 501, { error: 'Claim is not implemented yet' });
+        const input = await readJsonBody(req);
+        const result = await claimTicket(db, input);
+        return sendJson(res, result.status, result.body);
       }
       return sendJson(res, 404, { error: 'Unknown route' });
     } catch (error) {
