@@ -4,13 +4,21 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { initializeDatabase } from './lib/db.js';
 import { handleApiRoute, readJsonBody, sendJson } from './lib/http.js';
-import { claimTicket, createTicket, listTickets, resolveTicket } from './lib/tickets.js';
+import {
+  claimTicket,
+  createTicket,
+  deleteTicket,
+  listTickets,
+  resolveTicket,
+  updateTicket,
+} from './lib/tickets.js';
 
 const page = new URL('./index.html', import.meta.url);
 
 export function createAppServer(db) {
   return createServer(async (req, res) => {
-    const path = new URL(req.url, 'http://localhost').pathname;
+    const url = new URL(req.url, 'http://localhost');
+    const path = url.pathname;
 
     if (req.method === 'GET' && path === '/') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -21,6 +29,13 @@ export function createAppServer(db) {
       return handleApiRoute(req, res, {
         GET: () => listTickets(db),
         POST: async () => createTicket(db, await readJsonBody(req)),
+        PATCH: async () => updateTicket(db, await readJsonBody(req)),
+        PUT: async () => updateTicket(db, await readJsonBody(req)),
+        DELETE: async () => {
+          const queryId = url.searchParams.get('id');
+          const input = queryId ? { ticketId: queryId } : await readJsonBody(req);
+          return deleteTicket(db, input);
+        },
       });
     }
 

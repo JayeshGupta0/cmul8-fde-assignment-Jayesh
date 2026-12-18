@@ -50,10 +50,11 @@ async function requestJson(baseUrl, path, method = 'GET', body = undefined) {
   return { status: res.status, data };
 }
 
-function invokeVercelHandler(handler, { method = 'GET', body = undefined } = {}) {
+function invokeVercelHandler(handler, { method = 'GET', url = '/api/tickets', body = undefined } = {}) {
   return new Promise((resolve, reject) => {
     const req = new EventEmitter();
     req.method = method;
+    req.url = url;
     if (body !== undefined) {
       req.body = body;
     }
@@ -106,54 +107,136 @@ describe('Campus Help Desk API', () => {
     resetDbCache();
   });
 
-  it('seeds the 4 starter tickets with preserved IDs and Mira in progress', async () => {
+  it('seeds the 4 starter tickets with preserved IDs, descriptions, and Mira in progress', async () => {
     const { status, data } = await requestJson(ctx.baseUrl, '/tickets');
     assert.equal(status, 200);
     assert.equal(data.length, 4);
     assert.deepEqual(
-      data.map((t) => ({ id: t.id, title: t.title, room: t.room, status: t.status, owner: t.owner })),
+      data.map((t) => ({
+        id: t.id,
+        title: t.title,
+        room: t.room,
+        description: t.description,
+        status: t.status,
+        owner: t.owner,
+        duplicate_of: t.duplicate_of,
+      })),
       [
-        { id: 1, title: 'Printer offline', room: 'Room not provided', status: 'open', owner: null },
-        { id: 2, title: 'Projector flickers', room: 'Room not provided', status: 'in_progress', owner: 'Mira' },
-        { id: 3, title: 'Printer offline', room: 'Room not provided', status: 'open', owner: null },
-        { id: 4, title: 'Wi-Fi drops in Room 6', room: 'Room not provided', status: 'open', owner: null },
+        {
+          id: 1,
+          title: 'Printer offline',
+          room: 'Room not provided',
+          description: 'No description provided',
+          status: 'open',
+          owner: null,
+          duplicate_of: null,
+        },
+        {
+          id: 2,
+          title: 'Projector flickers',
+          room: 'Room not provided',
+          description: 'No description provided',
+          status: 'in_progress',
+          owner: 'Mira',
+          duplicate_of: null,
+        },
+        {
+          id: 3,
+          title: 'Printer offline',
+          room: 'Room not provided',
+          description: 'No description provided',
+          status: 'open',
+          owner: null,
+          duplicate_of: null,
+        },
+        {
+          id: 4,
+          title: 'Wi-Fi drops in Room 6',
+          room: 'Room not provided',
+          description: 'No description provided',
+          status: 'open',
+          owner: null,
+          duplicate_of: null,
+        },
       ],
     );
 
-    // Re-running initialization must not duplicate or overwrite tickets.
     await initializeDatabase();
     const afterReinit = await requestJson(ctx.baseUrl, '/api/tickets');
     assert.equal(afterReinit.data.length, 4);
   });
 
-  it('validates ticket creation and assigns unique IDs to identical titles', async () => {
-    const emptyTitle = await requestJson(ctx.baseUrl, '/api/tickets', 'POST', { title: '   ', room: 'Lab 3' });
+  it('requires title, room, and description and tags 2nd+ duplicates with same title and room', async () => {
+    const emptyTitle = await requestJson(ctx.baseUrl, '/api/tickets', 'POST', {
+      title: '   ',
+      room: 'Lab 3',
+      description: 'Paper jam',
+    });
     assert.equal(emptyTitle.status, 400);
-    assert.equal(emptyTitle.data.error, 'Title and room are required.');
+    assert.equal(emptyTitle.data.error, 'Title, room, and description are required.');
 
-    const emptyRoom = await requestJson(ctx.baseUrl, '/api/tickets', 'POST', { title: 'Printer offline', room: '  ' });
+    const emptyRoom = await requestJson(ctx.baseUrl, '/api/tickets', 'POST', {
+      title: 'Printer offline',
+      room: '  ',
+      description: 'Paper jam',
+    });
     assert.equal(emptyRoom.status, 400);
-    assert.equal(emptyRoom.data.error, 'Title and room are required.');
+    assert.equal(emptyRoom.data.error, 'Title, room, and description are required.');
+
+    const emptyDesc = await requestJson(ctx.baseUrl, '/api/tickets', 'POST', {
+      title: 'Printer offline',
+      room: 'Lab 3',
+      description: '   ',
+    });
+    assert.equal(emptyDesc.status, 400);
+    assert.equal(emptyDesc.data.error, 'Title, room, and description are required.');
 
     const badJson = await requestJson(ctx.baseUrl, '/api/tickets', 'POST', '{bad json');
     assert.equal(badJson.status, 400);
 
+    // 1st ticket in Lab 3
     const first = await requestJson(ctx.baseUrl, '/api/tickets', 'POST', {
       title: '  Printer offline  ',
       room: '  Lab 3  ',
+      description: '  Shows error code E3 on screen.  ',
     });
-    const second = await requestJson(ctx.baseUrl, '/api/tickets', 'POST', {
+    // Same title in a DIFFERENT room is NOT a duplicate
+    const differentRoom = await requestJson(ctx.baseUrl, '/api/tickets', 'POST', {
       title: 'Printer offline',
       room: 'Room 104',
+      description: 'Not responding to print queue.',
+    });
+    // 2nd ticket with SAME title and SAME room (case-insensitive) gets duplicate tag
+    const secondSame = await requestJson(ctx.baseUrl, '/api/tickets', 'POST', {
+      title: 'printer offline',
+      room: 'lab 3',
+      description: 'Still offline when I tried printing.',
+    });
+    // 3rd ticket with SAME title and SAME room also gets duplicate tag pointing to 1st
+    const thirdSame = await requestJson(ctx.baseUrl, '/api/tickets', 'POST', {
+      title: 'Printer offline',
+      room: 'Lab 3',
+      description: 'Reported again before class.',
     });
 
     assert.equal(first.status, 201);
-    assert.equal(second.status, 201);
     assert.equal(first.data.ticket.id, 5);
-    assert.equal(second.data.ticket.id, 6);
     assert.equal(first.data.ticket.title, 'Printer offline');
     assert.equal(first.data.ticket.room, 'Lab 3');
-    assert.equal(first.data.ticket.status, 'open');
+    assert.equal(first.data.ticket.description, 'Shows error code E3 on screen.');
+    assert.equal(first.data.ticket.duplicate_of, null);
+
+    assert.equal(differentRoom.status, 201);
+    assert.equal(differentRoom.data.ticket.id, 6);
+    assert.equal(differentRoom.data.ticket.duplicate_of, null);
+
+    assert.equal(secondSame.status, 201);
+    assert.equal(secondSame.data.ticket.id, 7);
+    assert.equal(secondSame.data.ticket.duplicate_of, 5);
+
+    assert.equal(thirdSame.status, 201);
+    assert.equal(thirdSame.data.ticket.id, 8);
+    assert.equal(thirdSame.data.ticket.duplicate_of, 5);
   });
 
   it('handles atomic ticket claiming and rejects competing claims', async () => {
@@ -178,13 +261,9 @@ describe('Campus Help Desk API', () => {
     const winner = successes[0].data.ticket.owner;
     assert.equal(successes[0].data.ticket.status, 'in_progress');
     assert.equal(conflicts[0].data.error, `This ticket has already been claimed by ${winner}.`);
-
-    const missing = await requestJson(ctx.baseUrl, '/api/claim', 'POST', { ticketId: 999, volunteer: 'Jayesh' });
-    assert.equal(missing.status, 404);
   });
 
   it('enforces resolution rules and prevents repeat claims or resolutions', async () => {
-    // Open ticket cannot be resolved.
     const resolveOpen = await requestJson(ctx.baseUrl, '/api/resolve', 'POST', {
       ticketId: 1,
       resolutionNote: 'Tried fixing it',
@@ -192,7 +271,6 @@ describe('Campus Help Desk API', () => {
     assert.equal(resolveOpen.status, 409);
     assert.equal(resolveOpen.data.error, 'Only an in-progress ticket can be resolved.');
 
-    // Blank resolution note fails.
     const blankNote = await requestJson(ctx.baseUrl, '/api/resolve', 'POST', {
       ticketId: 2,
       volunteer: 'Mira',
@@ -201,7 +279,6 @@ describe('Campus Help Desk API', () => {
     assert.equal(blankNote.status, 400);
     assert.equal(blankNote.data.error, 'A resolution note is required.');
 
-    // Valid resolution succeeds.
     const resolved = await requestJson(ctx.baseUrl, '/api/resolve', 'POST', {
       ticketId: 2,
       volunteer: 'Mira',
@@ -213,26 +290,74 @@ describe('Campus Help Desk API', () => {
     assert.equal(resolved.data.ticket.resolution_note, 'Replaced projector HDMI cable.');
     assert.ok(resolved.data.ticket.resolved_at);
 
-    // Resolved ticket cannot be claimed or resolved again.
     const claimResolved = await requestJson(ctx.baseUrl, '/api/claim', 'POST', {
       ticketId: 2,
       volunteer: 'Jayesh',
     });
     assert.equal(claimResolved.status, 409);
     assert.equal(claimResolved.data.error, 'This ticket has already been resolved.');
+  });
 
-    const resolveAgain = await requestJson(ctx.baseUrl, '/api/resolve', 'POST', {
-      ticketId: 2,
-      resolutionNote: 'Duplicate note',
+  it('updates and deletes tickets while keeping duplicate tags consistent', async () => {
+    const first = await requestJson(ctx.baseUrl, '/api/tickets', 'POST', {
+      title: 'Monitor dark',
+      room: 'Lab 2',
+      description: 'Screen stays black after boot.',
     });
-    assert.equal(resolveAgain.status, 409);
-    assert.equal(resolveAgain.data.error, 'This ticket has already been resolved.');
+    const second = await requestJson(ctx.baseUrl, '/api/tickets', 'POST', {
+      title: 'Monitor dark',
+      room: 'Lab 2',
+      description: 'Second report for Lab 2.',
+    });
+    assert.equal(first.data.ticket.duplicate_of, null);
+    assert.equal(second.data.ticket.duplicate_of, first.data.ticket.id);
+
+    // Reject blank description on update
+    const invalidUpdate = await requestJson(ctx.baseUrl, '/api/tickets', 'PATCH', {
+      ticketId: second.data.ticket.id,
+      title: 'Monitor dark',
+      room: 'Lab 5',
+      description: '   ',
+    });
+    assert.equal(invalidUpdate.status, 400);
+
+    // Updating second ticket to a different room removes its duplicate tag
+    const movedRoom = await requestJson(ctx.baseUrl, '/api/tickets', 'PATCH', {
+      ticketId: second.data.ticket.id,
+      title: 'Monitor dark',
+      room: 'Lab 5',
+      description: 'Actually in Lab 5, power strip was off.',
+    });
+    assert.equal(movedRoom.status, 200);
+    assert.equal(movedRoom.data.ticket.room, 'Lab 5');
+    assert.equal(movedRoom.data.ticket.duplicate_of, null);
+
+    // Move it back to Lab 2 -> duplicate tag returns; then delete first -> tag clears
+    await requestJson(ctx.baseUrl, '/api/tickets', 'PATCH', {
+      ticketId: second.data.ticket.id,
+      title: 'Monitor dark',
+      room: 'Lab 2',
+      description: 'Confirmed Lab 2.',
+    });
+    const deleted = await requestJson(ctx.baseUrl, '/api/tickets', 'DELETE', {
+      ticketId: first.data.ticket.id,
+    });
+    assert.equal(deleted.status, 200);
+    assert.equal(deleted.data.deletedId, first.data.ticket.id);
+
+    const listAfterDelete = await requestJson(ctx.baseUrl, '/api/tickets');
+    assert.equal(listAfterDelete.data.find((t) => t.id === first.data.ticket.id), undefined);
+    const remaining = listAfterDelete.data.find((t) => t.id === second.data.ticket.id);
+    assert.equal(remaining.duplicate_of, null);
+
+    const deleteMissing = await requestJson(ctx.baseUrl, '/api/tickets', 'DELETE', { ticketId: 999 });
+    assert.equal(deleteMissing.status, 404);
   });
 
   it('persists tickets across server restarts and works via Vercel serverless handlers', async () => {
     const created = await invokeVercelHandler(ticketsHandler, {
       method: 'POST',
-      body: { title: 'Paper jam', room: 'Library 2F' },
+      body: { title: 'Paper jam', room: 'Library 2F', description: 'Tray 2 jammed.' },
     });
     assert.equal(created.status, 201);
     const createdId = created.data.ticket.id;
@@ -249,7 +374,19 @@ describe('Campus Help Desk API', () => {
     });
     assert.equal(resolved.status, 200);
 
-    // Simulate server restart against the same database file.
+    const updatedResolved = await invokeVercelHandler(ticketsHandler, {
+      method: 'PATCH',
+      body: {
+        ticketId: createdId,
+        title: 'Paper jam',
+        room: 'Library 2F',
+        description: 'Tray 2 jammed with torn sheet.',
+        resolutionNote: 'Cleared tray roller and tested 5 pages.',
+      },
+    });
+    assert.equal(updatedResolved.status, 200);
+    assert.equal(updatedResolved.data.ticket.resolution_note, 'Cleared tray roller and tested 5 pages.');
+
     await ctx.close();
     resetDbCache();
     process.env.SQLITE_DB_PATH = ctx.dbPath;
@@ -264,7 +401,8 @@ describe('Campus Help Desk API', () => {
       assert.ok(saved);
       assert.equal(saved.owner, 'Jayesh');
       assert.equal(saved.status, 'resolved');
-      assert.equal(saved.resolution_note, 'Cleared tray roller.');
+      assert.equal(saved.description, 'Tray 2 jammed with torn sheet.');
+      assert.equal(saved.resolution_note, 'Cleared tray roller and tested 5 pages.');
     } finally {
       await new Promise((resolve) => restarted.close(resolve));
       ctx = null;

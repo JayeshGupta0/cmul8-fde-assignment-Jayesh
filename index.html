@@ -13,13 +13,16 @@
       --muted: #52677a;
       --accent: #0f6858;
       --accent-hover: #0b5145;
-      --accent-soft: #e6f4f1;
+      --danger: #b42318;
+      --danger-hover: #911d14;
       --open-bg: #eef4ff;
       --open-text: #1d4ed8;
       --progress-bg: #fff5e6;
       --progress-text: #b45309;
       --resolved-bg: #e7f6ee;
       --resolved-text: #11663e;
+      --dup-bg: #f5effe;
+      --dup-text: #6b21a8;
       --error-bg: #fdeeee;
       --error-border: #e7b5b5;
       --error-text: #8f2424;
@@ -34,7 +37,7 @@
 
     body {
       margin: 0;
-      padding: 28px 16px 56px;
+      padding: 28px 16px 64px;
       font: 16px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       color: var(--text);
       background: var(--bg);
@@ -60,9 +63,20 @@
       line-height: 1.2;
     }
 
+    h2.section-title {
+      margin: 0 0 4px;
+      font-size: 1.2rem;
+    }
+
     .subtitle {
       margin: 0;
       color: var(--muted);
+    }
+
+    .section-note {
+      margin: 0 0 14px;
+      color: var(--muted);
+      font-size: 0.94rem;
     }
 
     .card {
@@ -76,9 +90,37 @@
 
     .report-form {
       display: grid;
-      grid-template-columns: 1.4fr 1fr auto;
+      grid-template-columns: 1.2fr 1fr;
       gap: 12px;
       align-items: end;
+    }
+
+    .report-form .full-width {
+      grid-column: 1 / -1;
+    }
+
+    .report-actions {
+      grid-column: 1 / -1;
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    .manage-form {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 12px;
+    }
+
+    .manage-form .full-width {
+      grid-column: 1 / -1;
+    }
+
+    .manage-actions {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: flex-end;
     }
 
     .field {
@@ -93,7 +135,9 @@
       color: var(--text);
     }
 
-    input {
+    input,
+    textarea,
+    select {
       width: 100%;
       font: inherit;
       padding: 9px 12px;
@@ -103,7 +147,14 @@
       background: #fff;
     }
 
-    input:focus {
+    textarea {
+      resize: vertical;
+      min-height: 68px;
+    }
+
+    input:focus,
+    textarea:focus,
+    select:focus {
       outline: 2px solid var(--accent);
       outline-offset: 1px;
       border-color: var(--accent);
@@ -140,7 +191,21 @@
       background: #f0f4f8;
     }
 
-    #message {
+    button.small {
+      padding: 4px 10px;
+      font-size: 0.85rem;
+    }
+
+    button.danger {
+      background: var(--danger);
+      color: #fff;
+    }
+
+    button.danger:hover:not(:disabled) {
+      background: var(--danger-hover);
+    }
+
+    .status-banner {
       margin: 0 0 16px;
       padding: 11px 14px;
       border-radius: 8px;
@@ -148,17 +213,17 @@
       font-weight: 500;
     }
 
-    #message:empty {
+    .status-banner:empty {
       display: none;
     }
 
-    #message.error {
+    .status-banner.error {
       background: var(--error-bg);
       border-color: var(--error-border);
       color: var(--error-text);
     }
 
-    #message.success {
+    .status-banner.success {
       background: var(--success-bg);
       border-color: var(--success-border);
       color: var(--success-text);
@@ -201,7 +266,7 @@
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
-      align-items: baseline;
+      align-items: center;
       gap: 8px;
       margin-bottom: 8px;
     }
@@ -210,6 +275,13 @@
       margin: 0;
       font-size: 1.12rem;
       font-weight: 700;
+    }
+
+    .badge-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
     }
 
     .badge {
@@ -235,10 +307,15 @@
       color: var(--resolved-text);
     }
 
+    .badge-duplicate {
+      background: var(--dup-bg);
+      color: var(--dup-text);
+    }
+
     .ticket-meta {
       margin: 0;
       display: grid;
-      gap: 3px;
+      gap: 4px;
       color: var(--text);
     }
 
@@ -272,10 +349,16 @@
       background: var(--surface);
       border: 1px dashed var(--border);
       border-radius: 12px;
+      margin-bottom: 16px;
+    }
+
+    .hidden {
+      display: none;
     }
 
     @media (max-width: 640px) {
-      .report-form {
+      .report-form,
+      .manage-form {
         grid-template-columns: 1fr;
       }
     }
@@ -301,15 +384,55 @@
           <label for="ticket-room">Room</label>
           <input id="ticket-room" name="room" type="text" maxlength="160" placeholder="Lab 3">
         </div>
-        <button id="create-btn" type="submit">Report problem</button>
+        <div class="field full-width">
+          <label for="ticket-description">Description</label>
+          <textarea id="ticket-description" name="description" maxlength="500" placeholder="Simple details, e.g. Shows offline error on display even though power LED is on."></textarea>
+        </div>
+        <div class="report-actions">
+          <button id="create-btn" type="submit">Report problem</button>
+        </div>
       </form>
     </section>
 
-    <p id="message" role="status" aria-live="polite"></p>
+    <p id="message" class="status-banner" role="status" aria-live="polite"></p>
 
     <nav id="filters" class="filters" aria-label="Queue status filters"></nav>
 
     <section id="tickets" aria-label="Ticket queue"></section>
+
+    <section id="manage-section" class="card" aria-label="Update or delete a ticket">
+      <h2 class="section-title">Update or delete a ticket</h2>
+      <p class="section-note">Select a ticket (or click Edit on any card) to update its details or remove it from the queue.</p>
+
+      <p id="manage-message" class="status-banner" role="status" aria-live="polite"></p>
+
+      <form id="manage-form" class="manage-form" novalidate>
+        <div class="field full-width">
+          <label for="manage-ticket-select">Select ticket</label>
+          <select id="manage-ticket-select"></select>
+        </div>
+        <div class="field">
+          <label for="manage-title">Title</label>
+          <input id="manage-title" type="text" maxlength="160" placeholder="Problem title">
+        </div>
+        <div class="field">
+          <label for="manage-room">Room</label>
+          <input id="manage-room" type="text" maxlength="160" placeholder="Room">
+        </div>
+        <div class="field full-width">
+          <label for="manage-description">Description</label>
+          <textarea id="manage-description" maxlength="500" placeholder="Problem description"></textarea>
+        </div>
+        <div id="manage-resolution-field" class="field full-width hidden">
+          <label for="manage-resolution-note">Resolution note</label>
+          <input id="manage-resolution-note" type="text" maxlength="500" placeholder="Resolution note">
+        </div>
+        <div class="manage-actions">
+          <button id="delete-btn" class="danger" type="button">Delete ticket</button>
+          <button id="update-btn" type="submit">Update ticket</button>
+        </div>
+      </form>
+    </section>
   </main>
 
   <script>
@@ -329,25 +452,35 @@
     const state = {
       tickets: [],
       activeFilter: 'all',
-      message: '',
-      messageType: '',
+      selectedTicketId: null,
       loading: false,
     };
 
     const messageEl = document.querySelector('#message');
+    const manageMessageEl = document.querySelector('#manage-message');
     const filtersEl = document.querySelector('#filters');
     const ticketsEl = document.querySelector('#tickets');
     const createForm = document.querySelector('#create-form');
     const titleInput = document.querySelector('#ticket-title');
     const roomInput = document.querySelector('#ticket-room');
+    const descriptionInput = document.querySelector('#ticket-description');
     const createBtn = document.querySelector('#create-btn');
     const refreshBtn = document.querySelector('#refresh-btn');
 
-    function setMessage(text, type = '') {
-      state.message = text;
-      state.messageType = type;
-      messageEl.textContent = text;
-      messageEl.className = type;
+    const manageSection = document.querySelector('#manage-section');
+    const manageForm = document.querySelector('#manage-form');
+    const manageSelect = document.querySelector('#manage-ticket-select');
+    const manageTitleInput = document.querySelector('#manage-title');
+    const manageRoomInput = document.querySelector('#manage-room');
+    const manageDescriptionInput = document.querySelector('#manage-description');
+    const manageResolutionField = document.querySelector('#manage-resolution-field');
+    const manageResolutionInput = document.querySelector('#manage-resolution-note');
+    const updateBtn = document.querySelector('#update-btn');
+    const deleteBtn = document.querySelector('#delete-btn');
+
+    function setMessage(text, type = '', target = messageEl) {
+      target.textContent = text;
+      target.className = type ? `status-banner ${type}` : 'status-banner';
     }
 
     function computeCounts(tickets) {
@@ -393,27 +526,96 @@
       return p;
     }
 
-    async function postAction(url, payload, triggerBtn) {
+    async function sendRequest(url, method, payload, triggerBtn, messageTarget = messageEl) {
       triggerBtn.disabled = true;
       try {
         const response = await fetch(url, {
-          method: 'POST',
+          method,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) {
-          setMessage(data.error || 'Unable to connect to the help desk. Please try again.', 'error');
+          setMessage(data.error || 'Unable to connect to the help desk. Please try again.', 'error', messageTarget);
           await loadTickets({ preserveMessage: true });
           return null;
         }
         return data;
       } catch {
-        setMessage('Unable to connect to the help desk. Please try again.', 'error');
+        setMessage('Unable to connect to the help desk. Please try again.', 'error', messageTarget);
         return null;
       } finally {
         triggerBtn.disabled = false;
       }
+    }
+
+    function populateManageForm(ticket) {
+      if (!ticket) {
+        manageTitleInput.value = '';
+        manageRoomInput.value = '';
+        manageDescriptionInput.value = '';
+        manageResolutionInput.value = '';
+        manageResolutionField.classList.add('hidden');
+        manageTitleInput.disabled = true;
+        manageRoomInput.disabled = true;
+        manageDescriptionInput.disabled = true;
+        updateBtn.disabled = true;
+        deleteBtn.disabled = true;
+        return;
+      }
+
+      manageTitleInput.disabled = false;
+      manageRoomInput.disabled = false;
+      manageDescriptionInput.disabled = false;
+      updateBtn.disabled = false;
+      deleteBtn.disabled = false;
+
+      manageTitleInput.value = ticket.title;
+      manageRoomInput.value = ticket.room;
+      manageDescriptionInput.value = ticket.description || '';
+
+      if (ticket.status === 'resolved') {
+        manageResolutionField.classList.remove('hidden');
+        manageResolutionInput.value = ticket.resolution_note || '';
+      } else {
+        manageResolutionField.classList.add('hidden');
+        manageResolutionInput.value = '';
+      }
+    }
+
+    function renderManageSection() {
+      manageSelect.replaceChildren();
+
+      if (state.tickets.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = 'No tickets available';
+        manageSelect.append(opt);
+        manageSelect.disabled = true;
+        state.selectedTicketId = null;
+        populateManageForm(null);
+        return;
+      }
+
+      manageSelect.disabled = false;
+      const stillExists = state.tickets.some((t) => t.id === state.selectedTicketId);
+      if (!stillExists) {
+        state.selectedTicketId = state.tickets[0].id;
+      }
+
+      for (const ticket of state.tickets) {
+        const opt = document.createElement('option');
+        opt.value = String(ticket.id);
+        const dupText = ticket.duplicate_of != null ? ` · Duplicate of #${ticket.duplicate_of}` : '';
+        opt.textContent = `#${ticket.id} — ${ticket.title} (${ticket.room}) [${STATUS_LABELS[ticket.status] || ticket.status}]${dupText}`;
+        if (ticket.id === state.selectedTicketId) {
+          opt.selected = true;
+        }
+        manageSelect.append(opt);
+      }
+
+      const selected = state.tickets.find((t) => t.id === state.selectedTicketId);
+      populateManageForm(selected);
     }
 
     function buildActionForm(ticket) {
@@ -444,8 +646,9 @@
 
         form.addEventListener('submit', async (event) => {
           event.preventDefault();
-          const data = await postAction(
+          const data = await sendRequest(
             '/api/claim',
+            'POST',
             { ticketId: ticket.id, volunteer: input.value },
             btn,
           );
@@ -484,8 +687,9 @@
 
         form.addEventListener('submit', async (event) => {
           event.preventDefault();
-          const data = await postAction(
+          const data = await sendRequest(
             '/api/resolve',
+            'POST',
             {
               ticketId: ticket.id,
               volunteer: ticket.owner,
@@ -532,16 +736,40 @@
         heading.className = 'ticket-title';
         heading.textContent = `#${ticket.id} ${ticket.title}`;
 
+        const badges = document.createElement('div');
+        badges.className = 'badge-group';
+
+        if (ticket.duplicate_of != null) {
+          const dupBadge = document.createElement('span');
+          dupBadge.className = 'badge badge-duplicate';
+          dupBadge.textContent = `Duplicate of #${ticket.duplicate_of}`;
+          badges.append(dupBadge);
+        }
+
         const badge = document.createElement('span');
         badge.className = `badge badge-${ticket.status}`;
         badge.textContent = STATUS_LABELS[ticket.status] || ticket.status;
+        badges.append(badge);
 
-        head.append(heading, badge);
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'secondary small';
+        editBtn.textContent = 'Edit / Delete';
+        editBtn.addEventListener('click', () => {
+          state.selectedTicketId = ticket.id;
+          renderManageSection();
+          setMessage('', '', manageMessageEl);
+          manageSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+        badges.append(editBtn);
+
+        head.append(heading, badges);
 
         const meta = document.createElement('div');
         meta.className = 'ticket-meta';
         meta.append(
           createMetaLine('Room', ticket.room || 'Room not provided'),
+          createMetaLine('Description', ticket.description || 'No description provided'),
           createMetaLine('Status', STATUS_LABELS[ticket.status] || ticket.status),
           createMetaLine('Owner', ticket.owner || 'Unclaimed'),
         );
@@ -571,12 +799,14 @@
         }
         state.tickets = await response.json();
         if (!preserveMessage) {
-          setMessage('');
+          setMessage('', '', messageEl);
+          setMessage('', '', manageMessageEl);
         }
         renderFilters();
         renderTickets();
+        renderManageSection();
       } catch {
-        setMessage('Unable to connect to the help desk. Please try again.', 'error');
+        setMessage('Unable to connect to the help desk. Please try again.', 'error', messageEl);
       } finally {
         state.loading = false;
         refreshBtn.disabled = false;
@@ -585,15 +815,80 @@
 
     createForm.addEventListener('submit', async (event) => {
       event.preventDefault();
-      const data = await postAction(
+      const data = await sendRequest(
         '/api/tickets',
-        { title: titleInput.value, room: roomInput.value },
+        'POST',
+        {
+          title: titleInput.value,
+          room: roomInput.value,
+          description: descriptionInput.value,
+        },
         createBtn,
       );
       if (data?.ticket) {
         titleInput.value = '';
         roomInput.value = '';
-        setMessage(`Reported ticket #${data.ticket.id}: ${data.ticket.title} (${data.ticket.room}).`, 'success');
+        descriptionInput.value = '';
+        const dupNotice = data.ticket.duplicate_of != null
+          ? ` Tagged as duplicate of #${data.ticket.duplicate_of}.`
+          : '';
+        setMessage(
+          `Reported ticket #${data.ticket.id}: ${data.ticket.title} (${data.ticket.room}).${dupNotice}`,
+          'success',
+        );
+        await loadTickets({ preserveMessage: true });
+      }
+    });
+
+    manageSelect.addEventListener('change', () => {
+      const nextId = Number(manageSelect.value);
+      state.selectedTicketId = Number.isFinite(nextId) ? nextId : null;
+      const selected = state.tickets.find((t) => t.id === state.selectedTicketId);
+      setMessage('', '', manageMessageEl);
+      populateManageForm(selected);
+    });
+
+    manageForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const selected = state.tickets.find((t) => t.id === state.selectedTicketId);
+      if (!selected) return;
+
+      const payload = {
+        ticketId: selected.id,
+        title: manageTitleInput.value,
+        room: manageRoomInput.value,
+        description: manageDescriptionInput.value,
+      };
+      if (selected.status === 'resolved') {
+        payload.resolutionNote = manageResolutionInput.value;
+      }
+
+      const data = await sendRequest('/api/tickets', 'PATCH', payload, updateBtn, manageMessageEl);
+      if (data?.ticket) {
+        const dupNotice = data.ticket.duplicate_of != null
+          ? ` Tagged as duplicate of #${data.ticket.duplicate_of}.`
+          : '';
+        setMessage(`Updated ticket #${data.ticket.id}.${dupNotice}`, 'success', manageMessageEl);
+        setMessage(`Updated ticket #${data.ticket.id}.${dupNotice}`, 'success', messageEl);
+        await loadTickets({ preserveMessage: true });
+      }
+    });
+
+    deleteBtn.addEventListener('click', async () => {
+      const selected = state.tickets.find((t) => t.id === state.selectedTicketId);
+      if (!selected) return;
+
+      const data = await sendRequest(
+        '/api/tickets',
+        'DELETE',
+        { ticketId: selected.id },
+        deleteBtn,
+        manageMessageEl,
+      );
+      if (data?.deletedId) {
+        state.selectedTicketId = null;
+        setMessage(`Deleted ticket #${data.deletedId}.`, 'success', manageMessageEl);
+        setMessage(`Deleted ticket #${data.deletedId}.`, 'success', messageEl);
         await loadTickets({ preserveMessage: true });
       }
     });
