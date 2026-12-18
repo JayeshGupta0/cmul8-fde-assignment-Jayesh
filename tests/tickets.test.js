@@ -107,63 +107,18 @@ describe('Campus Help Desk API', () => {
     resetDbCache();
   });
 
-  it('seeds the 4 starter tickets with preserved IDs, descriptions, and Mira in progress', async () => {
+  it('starts with an empty queue when initialized without hardcoded tickets', async () => {
     const { status, data } = await requestJson(ctx.baseUrl, '/tickets');
     assert.equal(status, 200);
-    assert.equal(data.length, 4);
-    assert.deepEqual(
-      data.map((t) => ({
-        id: t.id,
-        title: t.title,
-        room: t.room,
-        description: t.description,
-        status: t.status,
-        owner: t.owner,
-        duplicate_of: t.duplicate_of,
-      })),
-      [
-        {
-          id: 1,
-          title: 'Printer offline',
-          room: 'Room not provided',
-          description: 'No description provided',
-          status: 'open',
-          owner: null,
-          duplicate_of: null,
-        },
-        {
-          id: 2,
-          title: 'Projector flickers',
-          room: 'Room not provided',
-          description: 'No description provided',
-          status: 'in_progress',
-          owner: 'Mira',
-          duplicate_of: null,
-        },
-        {
-          id: 3,
-          title: 'Printer offline',
-          room: 'Room not provided',
-          description: 'No description provided',
-          status: 'open',
-          owner: null,
-          duplicate_of: null,
-        },
-        {
-          id: 4,
-          title: 'Wi-Fi drops in Room 6',
-          room: 'Room not provided',
-          description: 'No description provided',
-          status: 'open',
-          owner: null,
-          duplicate_of: null,
-        },
-      ],
-    );
+    assert.deepEqual(data, []);
 
+    await requestJson(ctx.baseUrl, '/api/tickets', 'POST', {
+      title: 'Printer offline',
+      room: 'Lab 1',
+    });
     await initializeDatabase();
     const afterReinit = await requestJson(ctx.baseUrl, '/api/tickets');
-    assert.equal(afterReinit.data.length, 4);
+    assert.equal(afterReinit.data.length, 1);
   });
 
   it('requires title and room, allows optional description, and tags 2nd+ duplicates with same title and room', async () => {
@@ -211,38 +166,44 @@ describe('Campus Help Desk API', () => {
     });
 
     assert.equal(first.status, 201);
-    assert.equal(first.data.ticket.id, 5);
+    assert.equal(first.data.ticket.id, 1);
     assert.equal(first.data.ticket.title, 'Printer offline');
     assert.equal(first.data.ticket.room, 'Lab 3');
     assert.equal(first.data.ticket.description, 'Shows error code E3 on screen.');
     assert.equal(first.data.ticket.duplicate_of, null);
 
     assert.equal(differentRoom.status, 201);
-    assert.equal(differentRoom.data.ticket.id, 6);
+    assert.equal(differentRoom.data.ticket.id, 2);
     assert.equal(differentRoom.data.ticket.description, 'No description provided');
     assert.equal(differentRoom.data.ticket.duplicate_of, null);
 
     assert.equal(secondSame.status, 201);
-    assert.equal(secondSame.data.ticket.id, 7);
+    assert.equal(secondSame.data.ticket.id, 3);
     assert.equal(secondSame.data.ticket.description, 'No description provided');
-    assert.equal(secondSame.data.ticket.duplicate_of, 5);
+    assert.equal(secondSame.data.ticket.duplicate_of, 1);
 
     assert.equal(thirdSame.status, 201);
-    assert.equal(thirdSame.data.ticket.id, 8);
-    assert.equal(thirdSame.data.ticket.duplicate_of, 5);
+    assert.equal(thirdSame.data.ticket.id, 4);
+    assert.equal(thirdSame.data.ticket.duplicate_of, 1);
   });
 
   it('handles atomic ticket claiming and rejects competing claims', async () => {
+    const created = await requestJson(ctx.baseUrl, '/api/tickets', 'POST', {
+      title: 'Printer offline',
+      room: 'Lab 3',
+    });
+    const ticketId = created.data.ticket.id;
+
     const blankVolunteer = await requestJson(ctx.baseUrl, '/api/claim', 'POST', {
-      ticketId: 1,
+      ticketId,
       volunteer: '   ',
     });
     assert.equal(blankVolunteer.status, 400);
     assert.equal(blankVolunteer.data.error, 'A volunteer name is required.');
 
     const [claimA, claimB] = await Promise.all([
-      requestJson(ctx.baseUrl, '/api/claim', 'POST', { ticketId: 1, volunteer: 'Jayesh' }),
-      requestJson(ctx.baseUrl, '/api/claim', 'POST', { ticketId: 1, volunteer: 'Aarav' }),
+      requestJson(ctx.baseUrl, '/api/claim', 'POST', { ticketId, volunteer: 'Jayesh' }),
+      requestJson(ctx.baseUrl, '/api/claim', 'POST', { ticketId, volunteer: 'Aarav' }),
     ]);
 
     const successes = [claimA, claimB].filter((r) => r.status === 200);
@@ -257,15 +218,28 @@ describe('Campus Help Desk API', () => {
   });
 
   it('enforces resolution rules and prevents repeat claims or resolutions', async () => {
+    const openTicket = await requestJson(ctx.baseUrl, '/api/tickets', 'POST', {
+      title: 'Printer offline',
+      room: 'Lab 1',
+    });
+    const inProgressTicket = await requestJson(ctx.baseUrl, '/api/tickets', 'POST', {
+      title: 'Projector flickers',
+      room: 'Room 201',
+    });
+    await requestJson(ctx.baseUrl, '/api/claim', 'POST', {
+      ticketId: inProgressTicket.data.ticket.id,
+      volunteer: 'Mira',
+    });
+
     const resolveOpen = await requestJson(ctx.baseUrl, '/api/resolve', 'POST', {
-      ticketId: 1,
+      ticketId: openTicket.data.ticket.id,
       resolutionNote: 'Tried fixing it',
     });
     assert.equal(resolveOpen.status, 409);
     assert.equal(resolveOpen.data.error, 'Only an in-progress ticket can be resolved.');
 
     const blankNote = await requestJson(ctx.baseUrl, '/api/resolve', 'POST', {
-      ticketId: 2,
+      ticketId: inProgressTicket.data.ticket.id,
       volunteer: 'Mira',
       resolutionNote: '   ',
     });
@@ -273,7 +247,7 @@ describe('Campus Help Desk API', () => {
     assert.equal(blankNote.data.error, 'A resolution note is required.');
 
     const resolved = await requestJson(ctx.baseUrl, '/api/resolve', 'POST', {
-      ticketId: 2,
+      ticketId: inProgressTicket.data.ticket.id,
       volunteer: 'Mira',
       resolutionNote: '  Replaced projector HDMI cable.  ',
     });
@@ -284,7 +258,7 @@ describe('Campus Help Desk API', () => {
     assert.ok(resolved.data.ticket.resolved_at);
 
     const claimResolved = await requestJson(ctx.baseUrl, '/api/claim', 'POST', {
-      ticketId: 2,
+      ticketId: inProgressTicket.data.ticket.id,
       volunteer: 'Jayesh',
     });
     assert.equal(claimResolved.status, 409);

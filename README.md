@@ -77,8 +77,8 @@ Check both links before sending. Show the code and Git history in the video. Kee
 ## 7. Implementation & setup notes
 
 - **Local run:** `node server.mjs` (uses `desk.sqlite` via `node:sqlite`, or Turso if `TURSO_DATABASE_URL` is set).
-- **Fresh local database:** stop Node, rename or delete `desk.sqlite`, and run `npm run db:init` (or `node server.mjs`). This recreates the `tickets` schema (`id`, `title`, `room`, `status`, `owner`, `resolution_note`, `created_at`, `resolved_at`) and seeds the 4 starter rows once.
+- **Fresh local database:** stop Node, rename or delete `desk.sqlite`, and run `npm run db:init` (or `node server.mjs`). This recreates the `tickets` schema (`id`, `title`, `room`, `description`, `status`, `owner`, `resolution_note`, `duplicate_of`, `created_at`, `resolved_at`).
 - **Turso + Vercel deployment:**
-  1. Set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` in your environment (see `.env.example`) and run `npm run db:init` once to create the table and seed the starter rows.
+  1. Set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` in your environment (see `.env.example`) and run `npm run db:init` once to create the table.
   2. Add `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` as Vercel project environment variables and deploy. The `api/` functions (`api/tickets.js`, `api/claim.js`, `api/resolve.js`) handle `/api/*` and `vercel.json` rewrites `/tickets`, `/claim`, and `/resolve`.
 
