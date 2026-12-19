@@ -252,6 +252,10 @@
       max-width: 320px;
     }
 
+    .date-filter {
+      flex: 0 1 180px;
+    }
+
     .sr-only {
       position: absolute;
       width: 1px;
@@ -391,6 +395,11 @@
       color: #0e2235;
     }
 
+    .ticket-date {
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
     .owner-name {
       font-weight: 800;
       color: #0e2235;
@@ -486,6 +495,10 @@
         <label class="sr-only" for="search-title">Search tickets by title</label>
         <input id="search-title" type="search" placeholder="Search by title..." autocomplete="off">
       </div>
+      <div class="date-filter">
+        <label class="sr-only" for="created-date">Filter tickets by created date</label>
+        <input id="created-date" type="date" title="Filter tickets by created date">
+      </div>
     </div>
 
     <section id="tickets" class="tickets-grid" aria-label="Ticket queue"></section>
@@ -543,6 +556,7 @@
       tickets: [],
       activeFilter: 'all',
       searchQuery: '',
+      dateQuery: '',
       selectedTicketId: null,
     };
 
@@ -550,6 +564,7 @@
     const manageMessageEl = document.querySelector('#manage-message');
     const filtersEl = document.querySelector('#filters');
     const searchInput = document.querySelector('#search-title');
+    const dateInput = document.querySelector('#created-date');
     const ticketsEl = document.querySelector('#tickets');
     const createForm = document.querySelector('#create-form');
     const titleInput = document.querySelector('#ticket-title');
@@ -620,6 +635,16 @@
       valueEl.textContent = value;
       p.append(strong, valueEl);
       return p;
+    }
+
+    function formatTimestamp(value) {
+      if (!value) return 'Not available';
+      const parsed = new Date(`${String(value).replace(' ', 'T')}Z`);
+      if (Number.isNaN(parsed.getTime())) return String(value);
+      return parsed.toLocaleString(undefined, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      });
     }
 
     async function sendRequest(url, method, payload, triggerBtn, messageTarget = messageEl) {
@@ -827,7 +852,8 @@
       const visibleTickets = state.tickets.filter((t) => {
         const matchesStatus = state.activeFilter === 'all' || t.status === state.activeFilter;
         const matchesTitle = !query || String(t.title || '').toLowerCase().includes(query);
-        return matchesStatus && matchesTitle;
+        const matchesDate = !state.dateQuery || String(t.created_at || '').slice(0, 10) === state.dateQuery;
+        return matchesStatus && matchesTitle && matchesDate;
       });
 
       if (visibleTickets.length === 0) {
@@ -835,6 +861,8 @@
         empty.className = 'empty-state';
         if (query) {
           empty.textContent = `No tickets matching "${state.searchQuery.trim()}".`;
+        } else if (state.dateQuery) {
+          empty.textContent = `No tickets created on ${state.dateQuery}.`;
         } else {
           empty.textContent = state.activeFilter === 'all'
             ? 'No tickets in the queue yet.'
@@ -890,6 +918,7 @@
           createMetaLine('Room', ticket.room || 'Room not provided', 'meta-value-bold'),
           createMetaLine('Description', ticket.description || 'No description provided'),
           createMetaLine('Status', STATUS_LABELS[ticket.status] || ticket.status, 'meta-value-bold'),
+          createMetaLine('Created', formatTimestamp(ticket.created_at), 'ticket-date'),
           createMetaLine(
             'Owner',
             ticket.owner || 'Unclaimed',
@@ -899,6 +928,7 @@
 
         if (ticket.status === 'resolved' && ticket.resolution_note) {
           meta.append(createMetaLine('Resolution', ticket.resolution_note, 'meta-value-bold'));
+          meta.append(createMetaLine('Resolved', formatTimestamp(ticket.resolved_at), 'ticket-date'));
         }
 
         card.append(head, meta);
@@ -1021,10 +1051,17 @@
       renderTickets();
     });
 
+    dateInput.addEventListener('change', () => {
+      state.dateQuery = dateInput.value;
+      renderTickets();
+    });
+
     refreshBtn.addEventListener('click', () => {
       state.selectedTicketId = null;
       state.searchQuery = '';
+      state.dateQuery = '';
       searchInput.value = '';
+      dateInput.value = '';
       loadTickets({ preserveMessage: false });
     });
 
