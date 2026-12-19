@@ -16,42 +16,49 @@ import {
 const page = new URL('./index.html', import.meta.url);
 
 export function createAppServer(db) {
-  return createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://localhost');
-    const path = url.pathname;
+  return createServer((req, res) => handleRequest(req, res, db));
+}
 
-    if (req.method === 'GET' && path === '/') {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      return res.end(readFileSync(page));
-    }
+async function handleRequest(req, res, db) {
+  const url = new URL(req.url, 'http://localhost');
+  const path = url.pathname;
 
-    if (path === '/tickets' || path === '/api/tickets') {
-      return handleApiRoute(req, res, {
-        GET: () => listTickets(db),
-        POST: async () => createTicket(db, await readJsonBody(req)),
-        PATCH: async () => updateTicket(db, await readJsonBody(req)),
-        DELETE: async () => {
-          const queryId = url.searchParams.get('id');
-          const input = queryId ? { ticketId: queryId } : await readJsonBody(req);
-          return deleteTicket(db, input);
-        },
-      });
-    }
+  if (req.method === 'GET' && path === '/') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    return res.end(readFileSync(page));
+  }
 
-    if (path === '/claim' || path === '/api/claim') {
-      return handleApiRoute(req, res, {
-        POST: async () => claimTicket(db, await readJsonBody(req)),
-      });
-    }
+  if (path === '/tickets' || path === '/api/tickets') {
+    return handleApiRoute(req, res, {
+      GET: () => listTickets(db),
+      POST: async () => createTicket(db, await readJsonBody(req)),
+      PATCH: async () => updateTicket(db, await readJsonBody(req)),
+      DELETE: async () => {
+        const queryId = url.searchParams.get('id');
+        const input = queryId ? { ticketId: queryId } : await readJsonBody(req);
+        return deleteTicket(db, input);
+      },
+    });
+  }
 
-    if (path === '/resolve' || path === '/api/resolve') {
-      return handleApiRoute(req, res, {
-        POST: async () => resolveTicket(db, await readJsonBody(req)),
-      });
-    }
+  if (path === '/claim' || path === '/api/claim') {
+    return handleApiRoute(req, res, {
+      POST: async () => claimTicket(db, await readJsonBody(req)),
+    });
+  }
 
-    return sendJson(res, 404, { error: 'Unknown route' });
-  });
+  if (path === '/resolve' || path === '/api/resolve') {
+    return handleApiRoute(req, res, {
+      POST: async () => resolveTicket(db, await readJsonBody(req)),
+    });
+  }
+
+  return sendJson(res, 404, { error: 'Unknown route' });
+}
+
+export default async function handler(req, res) {
+  const db = await initializeDatabase();
+  return handleRequest(req, res, db);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
